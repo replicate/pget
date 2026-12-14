@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"sync/atomic"
 	"time"
@@ -62,6 +63,9 @@ func (g *Getter) DownloadFile(ctx context.Context, url string, dest string) (int
 	if err != nil {
 		g.sendMetrics(url, fileSize, 0, err)
 		return fileSize, 0, err
+	}
+	if closer, ok := buffer.(io.Closer); ok {
+		defer closer.Close()
 	}
 	// downloadElapsed := time.Since(downloadStartTime)
 	// writeStartTime := time.Now()

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/dustin/go-humanize"
 	"github.com/jarcoal/httpmock"
@@ -161,6 +162,27 @@ func TestReaderReturnsErrorWhenRequestFails(t *testing.T) {
 	// the read should return any error we expect
 	_, err = io.ReadAll(download)
 	assert.ErrorIs(t, err, expectedErr)
+}
+
+func TestCancelFullResponseReleasesWorker(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "complete file")
+	}))
+	defer server.Close()
+	mode := GetBufferMode(Options{ChunkSize: 4, MaxConcurrency: 1})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	_, _, err := mode.Fetch(ctx, server.URL)
+	require.NoError(t, err)
+	cancel() // Abandon the body without reading it.
+
+	available := make(chan struct{})
+	go mode.queue.submitLow(func([]byte) { close(available) })
+	select {
+	case <-available:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker still blocked on the abandoned response")
+	}
 }
 
 func TestReaderHandlesFullFile(t *testing.T) {

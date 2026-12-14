@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 
@@ -450,6 +451,44 @@ func TestConsistentHashingHasFallback(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "0000000000000000", string(bytes))
+}
+
+func TestFullResponseLargerThanChunk(t *testing.T) {
+	const body = "a complete file"
+	for _, mode := range []string{"buffer", "consistent hashing"} {
+		t.Run(mode, func(t *testing.T) {
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				assert.Equal(t, "bytes=0-3", r.Header.Get("Range"))
+				_, _ = io.WriteString(w, body)
+			}))
+			defer server.Close()
+
+			opts := download.Options{ChunkSize: 4, MaxConcurrency: 1}
+			origin := server.URL
+			var strategy download.Strategy
+			if mode == "consistent hashing" {
+				origin = "http://origin.example"
+				opts.SliceSize = 8
+				opts.CacheHosts = []string{server.Listener.Addr().String()}
+				opts.CacheableURIPrefixes = makeCacheableURIPrefixes(origin)
+				var err error
+				strategy, err = download.GetConsistentHashingMode(opts)
+				require.NoError(t, err)
+			} else {
+				strategy = download.GetBufferMode(opts)
+			}
+
+			reader, size, err := strategy.Fetch(t.Context(), origin+"/hello.txt")
+			require.NoError(t, err)
+			got, err := io.ReadAll(reader)
+			require.NoError(t, err)
+			assert.Equal(t, int64(len(body)), size)
+			assert.Equal(t, body, string(got))
+			assert.Equal(t, int32(1), requests.Load())
+		})
+	}
 }
 
 func TestConsistentHashingHandlesFullFile(t *testing.T) {

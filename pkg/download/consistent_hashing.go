@@ -138,6 +138,9 @@ func (m *ConsistentHashingMode) Fetch(ctx context.Context, urlString string) (io
 			firstReqResultCh <- firstReqResult{err: err}
 			return
 		}
+		if streamFullResponse(ctx, firstChunkResp, buf, fileSize, firstReqResultCh) {
+			return
+		}
 		firstReqResultCh <- firstReqResult{fileSize: fileSize}
 
 		contentLength := firstChunkResp.ContentLength
@@ -168,6 +171,9 @@ func (m *ConsistentHashingMode) Fetch(ctx context.Context, urlString string) (io
 			return m.FallbackStrategy.Fetch(ctx, urlString)
 		}
 		return nil, -1, firstReqResult.err
+	}
+	if firstReqResult.fullBody != nil {
+		return firstReqResult.fullBody, firstReqResult.fileSize, nil
 	}
 	fileSize := firstReqResult.fileSize
 

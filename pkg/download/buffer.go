@@ -78,7 +78,23 @@ func (m *BufferMode) getFileSizeFromContentRange(contentRange string) (int64, er
 type firstReqResult struct {
 	fileSize int64
 	trueURL  string
+	fullBody io.Reader
 	err      error
+}
+
+// A server may ignore Range and send the entire file. Stream it through
+// the worker's buffer so it still counts against the concurrency limit.
+func streamFullResponse(ctx context.Context, resp *http.Response, buf []byte, size int64, result chan<- firstReqResult) bool {
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Range") != "" || size <= int64(len(buf)) {
+		return false
+	}
+	reader, writer := io.Pipe()
+	result <- firstReqResult{fileSize: size, fullBody: reader}
+	stop := context.AfterFunc(ctx, func() { _ = writer.CloseWithError(ctx.Err()) })
+	defer stop()
+	_, err := io.CopyBuffer(writer, resp.Body, buf)
+	_ = writer.CloseWithError(err)
+	return true
 }
 
 func (m *BufferMode) Fetch(ctx context.Context, url string) (io.Reader, int64, error) {
@@ -113,6 +129,9 @@ func (m *BufferMode) Fetch(ctx context.Context, url string) (io.Reader, int64, e
 			firstReqResultCh <- firstReqResult{err: err}
 			return
 		}
+		if streamFullResponse(ctx, firstChunkResp, buf, fileSize, firstReqResultCh) {
+			return
+		}
 		firstReqResultCh <- firstReqResult{fileSize: fileSize, trueURL: trueURL}
 
 		contentLength := firstChunkResp.ContentLength
@@ -135,6 +154,9 @@ func (m *BufferMode) Fetch(ctx context.Context, url string) (io.Reader, int64, e
 		return nil, -1, firstReqResult.err
 	}
 
+	if firstReqResult.fullBody != nil {
+		return firstReqResult.fullBody, firstReqResult.fileSize, nil
+	}
 	fileSize := firstReqResult.fileSize
 	trueURL := firstReqResult.trueURL
 

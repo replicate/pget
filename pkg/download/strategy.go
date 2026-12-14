@@ -11,6 +11,7 @@ var ErrUnexpectedHTTPStatus = errors.New("unexpected http status")
 
 type Strategy interface {
 	// Fetch retrieves the content from a given URL and returns it as an io.Reader along with the file size.
+	// Read to EOF or cancel the context. If the reader implements io.Closer, closing it also stops the transfer.
 	// If an error occurs during the process, it returns nil for the reader, 0 for the fileSize, and the error itself.
 	// This is the primary method that should be called to initiate a download of a file.
 	Fetch(ctx context.Context, url string) (result io.Reader, fileSize int64, err error)

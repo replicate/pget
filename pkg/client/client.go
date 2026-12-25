@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	// These are boundings for the retryablehttp client and not absolute values
+	// These are bounds for the retryablehttp client and not absolute values
 	// see retryablehttp.LinearJitterBackoff for more details
 	retryMinWait = 850 * time.Millisecond
 	retryMaxWait = 1250 * time.Millisecond
@@ -59,7 +59,7 @@ type TransportOptions struct {
 	ConnectTimeout   time.Duration
 }
 
-// NewHTTPClient factory function returns a new http.Client with the appropriate settings and can limit number of clients
+// NewHTTPClient factory function returns a new http.Client with the appropriate settings and can limit the number of clients
 // per host if the OptMaxConnPerHost option is set.
 func NewHTTPClient(opts Options) HTTPClient {
 
@@ -107,7 +107,7 @@ func NewHTTPClient(opts Options) HTTPClient {
 	return &PGetHTTPClient{Client: client, headers: viper.GetStringMapString(config.OptHeaders)}
 }
 
-// RetryPolicy wraps retryablehttp.DefaultRetryPolicy and included additional logic:
+// RetryPolicy wraps retryablehttp.DefaultRetryPolicy and includes additional logic:
 // - checks for specific errors that indicate a fall-back to the next download strategy
 // - checks for http.StatusBadGateway and http.StatusServiceUnavailable which also indicate a fall-back
 func RetryPolicy(ctx context.Context, resp *http.Response, err error) (bool, error) {

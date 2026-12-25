@@ -25,7 +25,7 @@ The manifest is expected to be in the format of a newline-separated list of pair
 e.g.
 https://example.com/file1.txt /tmp/file1.txt
 
-'multifile'' will download files in parallel limited to the '--maximum-connections-per-host' limit for per-host limts and 
+'multifile' will download files in parallel limited to the '--maximum-connections-per-host' limit for per-host limits and 
 over-all limited to the '--max-concurrency' limit for overall concurrency.
 `
 
